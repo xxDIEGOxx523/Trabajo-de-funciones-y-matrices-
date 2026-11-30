@@ -7,6 +7,8 @@ import os
 import csv
 import random
 import datetime
+import math
+import re
 
 from database import (
     get_all_ingredientes,
@@ -31,7 +33,7 @@ class StockGuardCLI:
         self.turno_actual = "Viernes - Noche"
         self.responsable_actual = "Diego Flórez"
 
-    # ---------------- UTILIDADES DE CONSOLA ----------------
+    # UTILIDADES DE CONSOLA
     def limpiar(self):
         os.system("cls" if os.name == "nt" else "clear")
 
@@ -55,17 +57,42 @@ class StockGuardCLI:
                 return int(val)
             print(f"  [!] Ingresa un número entre {minimo} y {maximo}.")
 
-    def leer_float(self, texto, permitir_cero=False):
+    def leer_float(self, texto, permitir_cero=False, maximo=500):
         while True:
             raw = input(texto).strip().replace(",", ".")
             try:
-                num = float(raw)
-                if num < 0 or (num == 0 and not permitir_cero):
-                    print("  [!] El valor debe ser positivo.")
-                    continue
-                return round(num, 2)
+                num = round(float(raw), 2)
             except ValueError:
                 print("  [!] Ingresa un número válido (ej: 1.50).")
+                continue
+            if not math.isfinite(num):
+                print("  [!] Ingresa un número válido (ej: 1.50).")
+                continue
+            if num < 0 or (num == 0 and not permitir_cero):
+                print("  [!] El valor debe ser mayor a 0." if not permitir_cero else "  [!] El valor no puede ser negativo.")
+                continue
+            if num > maximo:
+                print(f"  [!] El valor máximo permitido es {maximo:g}.")
+                continue
+            return num
+
+    def leer_texto(self, texto, minimo=2, maximo=40):
+        patron = re.compile(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .'\-]+$")
+        while True:
+            val = " ".join(input(texto).split())
+            if len(val) < minimo or len(val) > maximo:
+                print(f"  [!] Debe tener entre {minimo} y {maximo} caracteres.")
+            elif not patron.match(val):
+                print("  [!] Solo letras, números, espacios, punto, guion y apóstrofe.")
+            else:
+                return val
+
+    def leer_confirmacion(self, texto):
+        while True:
+            r = input(texto).strip().lower()
+            if r in ("s", "n"):
+                return r == "s"
+            print("  [!] Responde 's' o 'n'.")
 
     def elegir_seccion(self, titulo="SELECCIONAR SECCIÓN"):
         print(f"\n--- {titulo} ---")
@@ -91,7 +118,7 @@ class StockGuardCLI:
         op = self.elegir_opcion(0, len(items))
         return None if op == 0 else items[op - 1]
 
-    # ---------------- MENÚ PRINCIPAL ----------------
+    # MENÚ PRINCIPAL
     def ejecutar(self):
         while True:
             vec = calcular_vectores()
@@ -130,7 +157,7 @@ class StockGuardCLI:
                 print("\nSaliendo de StockGuard. Todos los datos quedaron guardados en stockguard.db.")
                 break
 
-    # ---------------- 1. INVENTARIO POR SECCIÓN ----------------
+    # 1. INVENTARIO POR SECCIÓN
     def ver_inventario(self):
         self.encabezado("INVENTARIO POR SECCIÓN")
         sec = self.elegir_seccion("Elige una sección para ver su stock")
@@ -152,7 +179,7 @@ class StockGuardCLI:
             print("\n  * Nota: 'Carne de Plancha' se controla separada de 'Posta' (exclusiva de Papas).")
         self.pausar()
 
-    # ---------------- 2. REGISTRAR MOVIMIENTO + BALANZA ----------------
+    # 2. REGISTRAR MOVIMIENTO + BALANZA
     def menu_registrar_movimiento(self):
         self.encabezado("REGISTRAR MOVIMIENTO DE INVENTARIO")
         sec = self.elegir_seccion("Paso 1: Selecciona la sección")
@@ -180,13 +207,17 @@ class StockGuardCLI:
         else:
             cantidad = self.leer_float("  Cantidad en kg (ej: 0.75): ")
 
+        if tipo != "ENTRADA" and cantidad > item["stock_actual"]:
+            print(f"\n  [ERROR] Stock insuficiente: pides {cantidad:.2f} kg y hay {item['stock_actual']:.2f} kg.")
+            self.pausar()
+            return
+
         op_signo = "+" if tipo == "ENTRADA" else "-"
         nuevo = item["stock_actual"] + cantidad if tipo == "ENTRADA" else item["stock_actual"] - cantidad
         print(f"\n  Fórmula en vivo: {item['stock_actual']:.2f} {op_signo} {cantidad:.2f} = {nuevo:.2f} kg")
 
-        obs = input("  Observación (opcional, ENTER para omitir): ").strip() or "Registro desde terminal cocina"
-        conf = input("  ¿Confirmar movimiento? (s/n): ").strip().lower()
-        if conf != "s":
+        obs = input("  Observación (opcional, ENTER para omitir): ").strip()[:120] or "Registro desde terminal cocina"
+        if not self.leer_confirmacion("  ¿Confirmar movimiento? (s/n): "):
             print("  Operación cancelada.")
             self.pausar()
             return
@@ -200,7 +231,7 @@ class StockGuardCLI:
             print(f"\n  [ERROR] {e}")
         self.pausar()
 
-    # ---------------- 3. CONTEO FÍSICO ----------------
+    # 3. CONTEO FÍSICO
     def menu_conteo_fisico(self):
         self.encabezado("REGISTRAR CONTEO FÍSICO DE CIERRE")
         sec = self.elegir_seccion("Selecciona la sección del conteo")
@@ -214,18 +245,28 @@ class StockGuardCLI:
         fisico = self.leer_float("  Ingresa el peso físico real contado (S_r) en kg: ", permitir_cero=True)
 
         merma = round(item["stock_actual"] - fisico, 2)
+        if merma < 0:
+            print(f"  [!] Contaste {abs(merma):.2f} kg MÁS de lo esperado (sobrante).")
+            if not self.leer_confirmacion("  ¿Es correcto el conteo? (s/n): "):
+                print("  Conteo cancelado.")
+                self.pausar()
+                return
+
         costo = int(round(max(0.0, merma) * item["precio_kg"]))
         print(f"\n  Cálculo inmediato:")
         print(f"    M = S_e - S_r = {item['stock_actual']:.2f} - {fisico:.2f} = {merma:+.2f} kg")
         print(f"    C = M × p     = {max(0.0, merma):.2f} × {self.formato_clp(item['precio_kg'])} = {self.formato_clp(costo)}")
 
-        ahora = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-        dia, turno = [x.strip() for x in self.turno_actual.split("-")]
-        registrar_movimiento(ahora, dia, turno, sec, item["nombre"], "CONTEO_FISICO", fisico, self.responsable_actual, "Conteo físico terminal")
-        print("\n  [OK] Conteo físico guardado y merma actualizada.")
+        try:
+            ahora = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+            dia, turno = [x.strip() for x in self.turno_actual.split("-")]
+            registrar_movimiento(ahora, dia, turno, sec, item["nombre"], "CONTEO_FISICO", fisico, self.responsable_actual, "Conteo físico terminal")
+            print("\n  [OK] Conteo físico guardado y merma actualizada.")
+        except ValueError as e:
+            print(f"\n  [ERROR] {e}")
         self.pausar()
 
-    # ---------------- 4. TRASPASO ENTRE SECCIONES ----------------
+    # 4. TRASPASO ENTRE SECCIONES
     def menu_traspaso(self):
         self.encabezado("TRASPASO DE INSUMO ENTRE SECCIONES")
         origen = self.elegir_seccion("Sección de ORIGEN")
@@ -242,7 +283,28 @@ class StockGuardCLI:
         d_op = self.elegir_opcion(1, len(destinos))
         destino = destinos[d_op - 1]
 
+        exclusivos = {"Posta": "Papas", "Carne de Plancha": "Plancha"}
+        if item["nombre"] in exclusivos and destino != exclusivos[item["nombre"]]:
+            print(f"\n  [ERROR] '{item['nombre']}' es exclusivo de {exclusivos[item['nombre']]} y no se puede traspasar a {destino}.")
+            self.pausar()
+            return
+
+        if item["stock_actual"] <= 0:
+            print(f"\n  [ERROR] No hay stock disponible de '{item['nombre']}' en {origen}.")
+            self.pausar()
+            return
+
         cantidad = self.leer_float(f"Cantidad de '{item['nombre']}' a traspasar (disponible {item['stock_actual']:.2f} kg): ")
+        if cantidad > item["stock_actual"]:
+            print(f"\n  [ERROR] Stock insuficiente en {origen} ({item['stock_actual']:.2f} kg).")
+            self.pausar()
+            return
+
+        if not self.leer_confirmacion(f"  ¿Traspasar {cantidad:.2f} kg de {item['nombre']} ({origen} -> {destino})? (s/n): "):
+            print("  Operación cancelada.")
+            self.pausar()
+            return
+
         try:
             ahora = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
             dia, turno = [x.strip() for x in self.turno_actual.split("-")]
@@ -252,7 +314,7 @@ class StockGuardCLI:
             print(f"\n  [ERROR] {e}")
         self.pausar()
 
-    # ---------------- 5. PANEL DEL JEFE ----------------
+    # 5. PANEL DEL JEFE
     def panel_jefe(self):
         while True:
             vec = calcular_vectores()
@@ -294,12 +356,15 @@ class StockGuardCLI:
                 self.pausar()
             elif op == 3:
                 ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reporte_stockguard.csv")
-                with open(ruta, "w", newline="", encoding="utf-8-sig") as f:
-                    w = csv.writer(f, delimiter=";")
-                    w.writerow(["Fecha", "Día", "Turno", "Sección", "Ingrediente", "Tipo", "Cantidad (kg)", "Responsable", "Observación"])
-                    for m in movs:
-                        w.writerow([m["fecha"], m["dia_semana"], m["turno"], m["seccion"], m["ingrediente"], m["tipo"], m["cantidad"], m["responsable"], m["observacion"]])
-                print(f"\n  [OK] Reporte exportado en: {ruta}")
+                try:
+                    with open(ruta, "w", newline="", encoding="utf-8-sig") as f:
+                        w = csv.writer(f, delimiter=";")
+                        w.writerow(["Fecha", "Día", "Turno", "Sección", "Ingrediente", "Tipo", "Cantidad (kg)", "Responsable", "Observación"])
+                        for m in movs:
+                            w.writerow([m["fecha"], m["dia_semana"], m["turno"], m["seccion"], m["ingrediente"], m["tipo"], m["cantidad"], m["responsable"], m["observacion"]])
+                    print(f"\n  [OK] Reporte exportado en: {ruta}")
+                except OSError as e:
+                    print(f"\n  [ERROR] No se pudo guardar el CSV (¿está abierto en Excel?): {e}")
                 self.pausar()
 
     def _imprimir_movimientos(self, lista):
@@ -308,7 +373,7 @@ class StockGuardCLI:
         for m in lista:
             print(f"{m['fecha']:<16} {m['dia_semana']:<9} {m['seccion']:<10} {m['ingrediente']:<16} {m['tipo']:<13} {m['cantidad']:>6.2f}")
 
-    # ---------------- 6. MOTOR MATEMÁTICO ----------------
+    # 6. MOTOR MATEMÁTICO
     def motor_matematico(self):
         vec = calcular_vectores()
         self.encabezado("MOTOR MATEMÁTICO · VECTORES, MATRIZ Y GRAFO")
@@ -345,7 +410,7 @@ class StockGuardCLI:
         print("  [Papas] (Nodo independiente: Posta exclusiva, sin traspasos entrantes)")
         self.pausar()
 
-    # ---------------- 7. GUÍA DE FÓRMULAS ----------------
+    # 7. GUÍA DE FÓRMULAS
     def guia_formulas(self):
         self.encabezado("GUÍA RÁPIDA DE FÓRMULAS")
         print("  1. Stock Esperado (Vector S_e):")
@@ -361,7 +426,7 @@ class StockGuardCLI:
         print("       Posta pertenece solo a Papas; Carne de Plancha solo a Plancha.")
         self.pausar()
 
-    # ---------------- 8. CONFIGURACIÓN ----------------
+    # 8. CONFIGURACIÓN
     def menu_configuracion(self):
         self.encabezado("CONFIGURACIÓN Y ADMINISTRACIÓN")
         print("  1. Cambiar turno actual")
@@ -378,24 +443,35 @@ class StockGuardCLI:
             self.turno_actual = turnos[self.elegir_opcion(1, len(turnos)) - 1]
             print(f"  [OK] Turno cambiado a: {self.turno_actual}")
         elif op == 2:
-            nom = input("  Ingresa nombre del responsable: ").strip()
-            if nom:
-                self.responsable_actual = nom
-                print(f"  [OK] Usuario activo: {self.responsable_actual}")
+            self.responsable_actual = self.leer_texto("  Ingresa nombre del responsable: ", minimo=3)
+            print(f"  [OK] Usuario activo: {self.responsable_actual}")
         elif op == 3:
             sec = self.elegir_seccion("¿En qué sección agregar el insumo?")
             if sec:
-                nom = input("  Nombre del ingrediente: ").strip()
-                if nom:
-                    s_ini = self.leer_float("  Stock inicial (kg): ")
-                    s_min = self.leer_float("  Stock mínimo alerta ROJA (kg): ")
-                    s_ale = self.leer_float("  Stock alerta AMARILLA (kg): ")
-                    precio = int(self.leer_float("  Precio por kg (CLP): "))
-                    try:
-                        agregar_ingrediente(sec, nom, s_ini, s_min, s_ale, precio)
-                        print(f"  [OK] '{nom}' agregado a {sec}.")
-                    except Exception as e:
-                        print(f"  [ERROR] {e}")
+                nom = self.leer_texto("  Nombre del ingrediente: ")
+                existentes = [x["nombre"].lower() for x in get_ingredientes_by_seccion(sec)]
+                exclusivos = {"Posta": "Papas", "Carne de Plancha": "Plancha"}
+                if nom.lower() in existentes:
+                    print(f"  [ERROR] '{nom}' ya existe en {sec}.")
+                elif nom in exclusivos and sec != exclusivos[nom]:
+                    print(f"  [ERROR] '{nom}' es exclusivo de {exclusivos[nom]}.")
+                else:
+                    s_ini = self.leer_float("  Stock inicial (kg): ", permitir_cero=True)
+                    while True:
+                        s_min = self.leer_float("  Stock mínimo alerta ROJA (kg): ", permitir_cero=True)
+                        s_ale = self.leer_float("  Stock alerta AMARILLA (kg): ")
+                        if s_min < s_ale:
+                            break
+                        print("  [!] El mínimo (rojo) debe ser menor que el de alerta (amarillo). Ingresa ambos de nuevo.")
+                    precio = int(self.leer_float("  Precio por kg (CLP): ", maximo=1_000_000))
+                    if precio < 1:
+                        print("  [ERROR] El precio debe ser al menos 1 CLP.")
+                    else:
+                        try:
+                            agregar_ingrediente(sec, nom, s_ini, s_min, s_ale, precio)
+                            print(f"  [OK] '{nom}' agregado a {sec}.")
+                        except ValueError as e:
+                            print(f"  [ERROR] {e}")
         elif op == 4:
             if input("  ¿Seguro que deseas restaurar los datos de Lun-Jue? (s/n): ").strip().lower() == "s":
                 cargar_semilla(force_reset=True)

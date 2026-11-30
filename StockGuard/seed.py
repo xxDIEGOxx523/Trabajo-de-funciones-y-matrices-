@@ -32,7 +32,7 @@ INGREDIENTES_SEMILLA = [
 ]
 
 MOVIMIENTOS_HISTORICOS = [
-    # --- LUNES ---
+    # LUNES
     ("2026-11-16 12:30", "Lunes", "Almuerzo", "Plancha", "Pollo", "SALIDA", 2.20, "C. Muñoz", "Platos calientes almuerzo"),
     ("2026-11-16 14:10", "Lunes", "Almuerzo", "Papas", "Papas Fritas", "SALIDA", 5.50, "J. Soto", "Chorrillanas y acompañamientos"),
     ("2026-11-16 19:45", "Lunes", "Noche", "Frío", "Camarón", "TRASPASO_OUT", 0.60, "M. Rojas", "Traspaso hacia Plancha"),
@@ -40,7 +40,7 @@ MOVIMIENTOS_HISTORICOS = [
     ("2026-11-16 21:20", "Lunes", "Noche", "Plancha", "Camarón", "SALIDA", 1.10, "C. Muñoz", "Salteados noche"),
     ("2026-11-16 22:00", "Lunes", "Noche", "Papas", "Posta", "SALIDA", 1.10, "J. Soto", "Chorrillanas de posta"),
 
-    # --- MARTES ---
+    # MARTES
     ("2026-11-17 10:00", "Martes", "Apertura", "Plancha", "Pollo", "ENTRADA", 2.00, "Admin", "Reposición proveedor local"),
     ("2026-11-17 10:15", "Martes", "Apertura", "Papas", "Papas Fritas", "ENTRADA", 10.00, "Admin", "Compra 4 bolsas 2.5 kg"),
     ("2026-11-17 13:40", "Martes", "Almuerzo", "Plancha", "Carne de Plancha", "SALIDA", 1.50, "C. Muñoz", "Churrascos y tablas"),
@@ -49,7 +49,7 @@ MOVIMIENTOS_HISTORICOS = [
     ("2026-11-17 20:30", "Martes", "Noche", "Frío", "Pollo", "TRASPASO_IN", 0.80, "C. Muñoz", "Recibido desde Plancha"),
     ("2026-11-17 21:50", "Martes", "Noche", "Frío", "Pollo", "SALIDA", 1.30, "M. Rojas", "Ensaladas César"),
 
-    # --- MIÉRCOLES ---
+    # MIÉRCOLES
     ("2026-11-18 13:20", "Miércoles", "Almuerzo", "Frío", "Camarón", "SALIDA", 0.90, "M. Rojas", "Ceviches y entradas"),
     ("2026-11-18 15:00", "Miércoles", "Tarde", "Meriendas", "Queso Laminado", "SALIDA", 1.20, "A. Vega", "Meriendas y completos"),
     ("2026-11-18 20:10", "Miércoles", "Noche", "Plancha", "Machas", "SALIDA", 1.80, "C. Muñoz", "Machas a la parmesana"),
@@ -57,7 +57,7 @@ MOVIMIENTOS_HISTORICOS = [
     ("2026-11-18 22:15", "Miércoles", "Noche", "Papas", "Posta", "SALIDA", 0.40, "J. Soto", "Papas bravas con posta"),
     ("2026-11-18 23:10", "Miércoles", "Cierre", "Frío", "Palta", "MERMA", 0.45, "M. Rojas", "Merma por oxidación"),
 
-    # --- JUEVES ---
+    # JUEVES
     ("2026-11-19 13:50", "Jueves", "Almuerzo", "Plancha", "Pollo", "SALIDA", 2.00, "C. Muñoz", "Menú ejecutivo"),
     ("2026-11-19 19:30", "Jueves", "Noche", "Frío", "Camarón", "TRASPASO_OUT", 0.40, "M. Rojas", "Traspaso hacia Plancha"),
     ("2026-11-19 19:30", "Jueves", "Noche", "Plancha", "Camarón", "TRASPASO_IN", 0.40, "M. Rojas", "Recibido desde Frío"),

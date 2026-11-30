@@ -4,8 +4,31 @@ Almacena secciones, ingredientes, movimientos históricos, traspasos y conteos f
 """
 import sqlite3
 import os
+import math
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stockguard.db")
+
+SECCIONES_VALIDAS = ("Frío", "Plancha", "Meriendas", "Papas")
+TIPOS_VALIDOS = ("ENTRADA", "SALIDA", "MERMA", "TRASPASO_IN", "TRASPASO_OUT", "CONTEO_FISICO")
+EXCLUSIVOS = {"Posta": "Papas", "Carne de Plancha": "Plancha"}
+MAX_KG = 1000
+
+
+def _validar_cantidad(cantidad, permitir_cero=False):
+    if isinstance(cantidad, bool) or not isinstance(cantidad, (int, float)):
+        raise ValueError("La cantidad debe ser un número.")
+    if not math.isfinite(cantidad):
+        raise ValueError("La cantidad no es válida.")
+    if cantidad < 0 or (cantidad == 0 and not permitir_cero):
+        raise ValueError("La cantidad debe ser mayor a 0.")
+    if cantidad > MAX_KG:
+        raise ValueError(f"La cantidad supera el máximo permitido ({MAX_KG} kg).")
+
+
+def _validar_exclusivo(seccion, ingrediente):
+    dueno = EXCLUSIVOS.get(ingrediente)
+    if dueno and seccion != dueno:
+        raise ValueError(f"'{ingrediente}' es exclusivo de {dueno}.")
 
 
 def get_connection():
@@ -85,6 +108,15 @@ def get_movimientos(filtro_seccion=None, filtro_dia=None):
 
 
 def registrar_movimiento(fecha, dia_semana, turno, seccion, ingrediente, tipo, cantidad, responsable, observacion=""):
+    if tipo not in TIPOS_VALIDOS:
+        raise ValueError(f"Tipo de movimiento no válido: {tipo}")
+    if seccion not in SECCIONES_VALIDAS:
+        raise ValueError(f"Sección no válida: {seccion}")
+    if not str(responsable).strip():
+        raise ValueError("El responsable es obligatorio.")
+    _validar_cantidad(cantidad, permitir_cero=(tipo == "CONTEO_FISICO"))
+    _validar_exclusivo(seccion, ingrediente)
+
     conn = get_connection()
     cur = conn.cursor()
 
@@ -124,8 +156,25 @@ def registrar_movimiento(fecha, dia_semana, turno, seccion, ingrediente, tipo, c
 
 
 def agregar_ingrediente(seccion, nombre, stock_inicial, stock_minimo, stock_alerta, precio_kg):
+    nombre = " ".join(str(nombre).split())
+    if seccion not in SECCIONES_VALIDAS:
+        raise ValueError(f"Sección no válida: {seccion}")
+    if not 2 <= len(nombre) <= 40:
+        raise ValueError("El nombre debe tener entre 2 y 40 caracteres.")
+    _validar_exclusivo(seccion, nombre)
+    for v in (stock_inicial, stock_minimo, stock_alerta):
+        _validar_cantidad(v, permitir_cero=True)
+    if stock_minimo >= stock_alerta:
+        raise ValueError("El stock mínimo (rojo) debe ser menor que el de alerta (amarillo).")
+    if isinstance(precio_kg, bool) or not isinstance(precio_kg, int) or not 1 <= precio_kg <= 1_000_000:
+        raise ValueError("El precio por kg debe ser un entero entre 1 y 1.000.000 CLP.")
     conn = get_connection()
     cur = conn.cursor()
+    if cur.execute(
+        "SELECT 1 FROM ingredientes WHERE seccion = ? AND nombre = ? COLLATE NOCASE", (seccion, nombre)
+    ).fetchone():
+        conn.close()
+        raise ValueError(f"'{nombre}' ya existe en {seccion}.")
     cur.execute("""
         INSERT INTO ingredientes (seccion, nombre, stock_inicial, stock_actual, stock_fisico, stock_minimo, stock_alerta, precio_kg)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -137,6 +186,10 @@ def agregar_ingrediente(seccion, nombre, stock_inicial, stock_minimo, stock_aler
 def traspasar_ingrediente(fecha, dia_semana, turno, origen, destino, ingrediente, cantidad, responsable):
     if origen == destino:
         raise ValueError("La sección de origen y destino deben ser distintas.")
+    if origen not in SECCIONES_VALIDAS or destino not in SECCIONES_VALIDAS:
+        raise ValueError("Sección de origen o destino no válida.")
+    _validar_cantidad(cantidad)
+    _validar_exclusivo(destino, ingrediente)
     conn = get_connection()
     cur = conn.cursor()
     orig = cur.execute(
