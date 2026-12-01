@@ -1,5 +1,5 @@
 """
-database.py - Gestión de base de datos SQLite para StockGuard (Versión Terminal).
+database.py - Gestión de base de datos SQLite para StockGuard (Interfaz gráfica).
 Almacena secciones, ingredientes, movimientos históricos, traspasos y conteos físicos.
 """
 import sqlite3

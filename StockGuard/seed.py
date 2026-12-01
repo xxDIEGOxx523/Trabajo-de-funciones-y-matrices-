@@ -1,5 +1,5 @@
 """
-seed.py - Semilla de datos precargados del pub (Lunes a Jueves).
+seed.py - Semilla de datos demostrativos precargados del pub (Lunes a Jueves).
 Simula cuatro días de operación real con entradas, salidas, traspasos entre
 secciones (Frío <-> Plancha) y conteos físicos con diferencias acumuladas.
 """

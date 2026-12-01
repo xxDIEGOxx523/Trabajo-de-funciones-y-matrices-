@@ -1,10 +1,8 @@
-"""
-math_engine.py - Motor matemático de StockGuard.
-Vectores (S_e, M, C = M·p), matriz de stock por sección y grafo de traspasos.
-"""
+"""Motor matemático StockGuard: vectores y matriz de inventario."""
 from database import get_all_ingredientes, get_movimientos
 
-PRODUCTOS_CLAVE = ["Camarón", "Pollo", "Carne de Plancha", "Posta"]
+PRODUCTOS_CLAVE = ["Pollo", "Camarón", "Carne de Plancha", "Posta"]
+SECCIONES = ["Frío", "Plancha", "Meriendas", "Papas"]
 
 
 def estado_semaforo(stock_actual, stock_minimo, stock_alerta):
@@ -16,56 +14,48 @@ def estado_semaforo(stock_actual, stock_minimo, stock_alerta):
 
 
 def calcular_vectores():
-    items = get_all_ingredientes()
-    movs = get_movimientos()
-
+    """Calcula Se = Si + E - U; M = Se - Sr; C = M · p."""
+    ingredientes = get_all_ingredientes()
+    movimientos = get_movimientos()
     entradas, usos = {}, {}
-    for m in movs:
-        clave = (m["seccion"], m["ingrediente"])
-        if m["tipo"] in ("ENTRADA", "TRASPASO_IN"):
-            entradas[clave] = entradas.get(clave, 0.0) + m["cantidad"]
-        elif m["tipo"] in ("SALIDA", "MERMA", "TRASPASO_OUT"):
-            usos[clave] = usos.get(clave, 0.0) + m["cantidad"]
+    for mov in movimientos:
+        clave = (mov["seccion"], mov["ingrediente"])
+        if mov["tipo"] in ("ENTRADA", "TRASPASO_IN"):
+            entradas[clave] = entradas.get(clave, 0.0) + mov["cantidad"]
+        elif mov["tipo"] in ("SALIDA", "MERMA", "TRASPASO_OUT"):
+            usos[clave] = usos.get(clave, 0.0) + mov["cantidad"]
 
-    etiquetas, S_i, E, U, S_e, S_r, M, p, C_ind = [], [], [], [], [], [], [], [], []
-    for it in items:
-        clave = (it["seccion"], it["nombre"])
-        etiquetas.append(f"{it['nombre']} ({it['seccion']})"[:25])
-        S_i.append(it["stock_inicial"])
-        E.append(round(entradas.get(clave, 0.0), 3))
-        U.append(round(usos.get(clave, 0.0), 3))
-        S_e.append(it["stock_actual"])
-        S_r.append(it["stock_fisico"])
-        dif = round(it["stock_actual"] - it["stock_fisico"], 3)
-        M.append(dif)
-        p.append(it["precio_kg"])
-        C_ind.append(max(0.0, dif) * it["precio_kg"])
+    detalle = []
+    Si, E, U, Se, Sr, M, precios, costos = [], [], [], [], [], [], [], []
+    for item in ingredientes:
+        clave = (item["seccion"], item["nombre"])
+        si = float(item["stock_inicial"])
+        e = float(entradas.get(clave, 0.0))
+        u = float(usos.get(clave, 0.0))
+        se = round(si + e - u, 3)
+        sr = float(item["stock_fisico"])
+        m = round(se - sr, 3)
+        precio = float(item["precio_kg"])
+        costo = max(0.0, m) * precio
+        row = {**item, "Si": si, "E": e, "U": u, "Se": se, "Sr": sr, "M": m, "p": precio, "C": costo}
+        detalle.append(row)
+        Si.append(si); E.append(e); U.append(u); Se.append(se); Sr.append(sr); M.append(m); precios.append(precio); costos.append(costo)
 
     return {
-        "etiquetas": etiquetas,
-        "S_i": S_i, "E": E, "U": U, "S_e": S_e, "S_r": S_r, "M": M, "p": p,
-        "C_ind": C_ind,
-        "merma_total_kg": sum(max(0.0, x) for x in M),
-        "costo_total_clp": sum(C_ind),
+        "detalle": detalle, "S_i": Si, "E": E, "U": U, "S_e": Se, "S_r": Sr,
+        "M": M, "p": precios, "C_ind": costos,
+        "merma_total_kg": sum(max(0.0, m) for m in M),
+        "costo_total_clp": sum(costos),
+        "producto_punto_clp": sum(max(0.0, M[i]) * precios[i] for i in range(len(M))),
     }
 
 
 def construir_matriz_stock():
+    """Matriz A[sección, insumo] con stock físico en kg."""
     items = get_all_ingredientes()
-    secciones = ["Frío", "Plancha", "Meriendas", "Papas"]
-    matriz = {s: {n: None for n in PRODUCTOS_CLAVE} for s in secciones}
-    for it in items:
-        if it["seccion"] in matriz and it["nombre"] in PRODUCTOS_CLAVE:
-            matriz[it["seccion"]][it["nombre"]] = it["stock_actual"]
-    return secciones, PRODUCTOS_CLAVE, matriz
-
-
-def obtener_traspasos_grafo():
-    aristas = {}
-    prefijo = "Traspaso hacia "
-    for m in get_movimientos():
-        if m["tipo"] == "TRASPASO_OUT" and m["observacion"].startswith(prefijo):
-            dest = m["observacion"][len(prefijo):].strip()
-            clave = (m["seccion"], dest, m["ingrediente"])
-            aristas[clave] = round(aristas.get(clave, 0.0) + m["cantidad"], 3)
-    return aristas
+    matriz = {sec: {nombre: None for nombre in PRODUCTOS_CLAVE} for sec in SECCIONES}
+    for item in items:
+        sec, nombre = item["seccion"], item["nombre"]
+        if sec in matriz and nombre in matriz[sec]:
+            matriz[sec][nombre] = item["stock_fisico"]
+    return SECCIONES, PRODUCTOS_CLAVE, matriz

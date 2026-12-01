@@ -1,38 +1,48 @@
-# SG StockGuard — Control de Inventario y Registro de Mermas
+# StockGuard - versión gráfica con calculadora
 
-**Proyecto ABPro · Física Mecánica — INACAP**  
-**Integrantes:** Diego Xavier Flórez Fernández · Javier Josias Oyarzun Rojas · Jean Carlo Yauri Pasten  
-**Especialidad:** Analista Programador
+## Estructura del proyecto
 
-## 1. Problemática y Contexto
-En un local de comida (pub) dividido en **cuatro secciones de cocina** (*Frío, Plancha, Meriendas y Papas*), el inventario se realiza diariamente de forma manual en cuadernos separados por área. Esta dinámica genera tres problemas críticos:
+- `main.py`: punto de entrada. Su única función es llamar a la interfaz gráfica.
+- `StockGuard/interfaz.py`: ventana de escritorio, ventanas emergentes y calculadora numérica.
+- `StockGuard/database.py`: acceso y validaciones de SQLite.
+- `StockGuard/math_engine.py`: cálculos vectoriales y matriz de inventario.
+- `StockGuard/seed.py`: datos demostrativos iniciales.
 
-1. **Cruce de insumos sin trazabilidad:** Áreas como *Plancha* y *Frío* comparten productos clave (camarones y pollo), dificultando saber qué sección consumió cada kilogramo.
-2. **Error humano y fatiga laboral:** Al cierre de turnos extensos, el cansancio reduce la precisión del pesaje y provoca omisiones en el cuaderno (posta, machas y bolsas de papas).
-3. **Fugas silenciosas acumulativas:** Los datos dejan de cuadrar entre el lunes y el jueves, generando compras innecesarias y pérdidas económicas invisibles para la administración.
+## Ejecutar
 
-## 2. Solución Propuesta
-**StockGuard** es una aplicación de escritorio ejecutable en **Python** con persistencia local en **SQLite**, diseñada para operar en pantalla de cocina y entregar al encargado control en tiempo real sobre:
+1. Extrae el ZIP.
+2. Abre la carpeta raíz en VS Code.
+3. Ejecuta desde la terminal: `python main.py`.
 
-* Registro táctil de **entradas, salidas y mermas** (con simulador de balanza digital).
-* Registro de **traspasos entre secciones** con actualización automática del grafo dirigido.
-* Comparación entre **stock esperado y conteo físico real** al cierre del turno.
-* **Alertas tipo semáforo** (Verde, Amarillo y Rojo) y **exportación a CSV** desde el Panel del Jefe.
-* **Historial precargado de 4 días (Lunes a Jueves)** para simular operación real desde el primer uso.
+`main.py` importa y ejecuta `StockGuard/interfaz.py`. La interfaz gráfica está separada del punto de entrada.
 
-## 3. Modelo Matemático Aplicado
-StockGuard modela el inventario del pub mediante **álgebra lineal (vectores y matrices)** y **teoría de grafos**:
+## Funciones
 
-* **Vector de Stock Esperado:** $\vec{S}_e = \vec{S}_i + \vec{E} - \vec{U}$
-* **Vector de Merma / Diferencia:** $\vec{M} = \vec{S}_e - \vec{S}_r$
-* **Costo Total de Pérdida (Producto Punto):** $C = \vec{M} \cdot \vec{p} = \sum_{k=1}^{n} M_k \cdot p_k$
-* **Grafo Dirigido:** Cada sección representa un vértice ($A$: Frío, $B$: Plancha, $C$: Meriendas, $D$: Papas) y cada flecha representa un traspaso trazable de insumos. *Posta* se mantiene exclusiva de *Papas* y *Carne de Plancha* exclusiva de *Plancha*.
+- Selección de Frío, Plancha, Meriendas y Papas.
+- Consulta y búsqueda de ingredientes por sección.
+- Ventana emergente para agregar ingredientes, con calculadora para stock inicial, niveles de alerta y precio por kg.
+- Ventana emergente para registrar entradas y salidas, con calculadora de cantidades y vista previa del stock resultante.
+- Calculadora de merma: se ingresa el stock físico contado y el programa calcula automáticamente la diferencia y el costo.
+- Actualización del inventario físico mediante conteo y recálculo de diferencias.
+- Lógica matemática con el formato de la presentación y matriz de stock por sección.
 
-## 4. Requisitos y Ejecución
-No requiere instalar paquetes externos (`pip install` no es necesario), ya que utiliza únicamente la biblioteca estándar de **Python 3** (`tkinter`, `sqlite3`, `csv`).
+## Calculadora integrada
 
-1. Descomprime la carpeta `StockGuard_Python`.
-2. Abre una terminal dentro de la carpeta del proyecto.
-3. Ejecuta:
-   ```bash
-   python main.py
+La calculadora admite suma, resta, multiplicación, división y paréntesis. Su valor se puede aplicar directamente al campo activo de cada formulario. Está disponible al agregar insumos, registrar entradas/salidas, calcular mermas y actualizar el inventario físico.
+
+## Modelo matemático de la presentación
+
+- Vector de stock esperado: `Se = Si + E - U`
+- Vector de merma o diferencia: `M = Se - Sr`
+- Costo total por producto punto: `C = M · p = Σ mk · pk`
+
+`Si` es stock inicial, `E` entradas, `U` usos registrados, `Se` stock esperado, `Sr` stock físico contado, `M` vector de diferencias y `p` vector de precios unitarios. Para el costo de pérdida se suman las diferencias positivas; los excedentes no se contabilizan como pérdida.
+
+La matriz `A[sección, insumo]` organiza el stock físico por sección. Posta pertenece únicamente a Papas y Carne de Plancha se mantiene en una columna separada.
+
+## Consideraciones
+
+- La base SQLite se crea en `StockGuard/stockguard.db` al primer inicio.
+- Los datos precargados son demostrativos (lunes a jueves), no datos reales certificados del local.
+- La lectura de balanza aún no se conecta a un equipo físico USB/serial; la cantidad se ingresa con la calculadora o teclado.
+- Los apartados de Traspasos y Panel del jefe permanecen fuera de esta versión.
